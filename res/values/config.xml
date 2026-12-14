@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="config_stable_aptx_profile_rate">false</bool>
+</resources>

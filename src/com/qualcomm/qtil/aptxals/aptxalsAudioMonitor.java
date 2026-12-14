@@ -14,6 +14,7 @@ import android.media.Spatializer;
 import android.os.Handler;
 import android.os.Message;
 import android.os.RemoteException;
+import android.os.SystemProperties;
 import android.util.Log;
 import java.io.PrintWriter;
 import java.util.ArrayList;
@@ -495,6 +496,7 @@ public class aptxalsAudioMonitor extends Handler {
                                 this.mFocusedAppUsingFastMixer = false;
                                 this.mFocusedAppUsingHighSampleRate = false;
                                 boolean useLossless44100 = (aptXAdaptiveSelected || aptXAdaptiveLeSelected)
+                                        && !useStableProfileRate(aptXAdaptiveSelected, getAudioProfileOverride)
                                         && mApp.IsAptxAdaptiveR2x2Supported()
                                         && mApp.IsSampleRateCapabilityAvailable(44100);
                                 if (useLossless44100) {
@@ -543,11 +545,11 @@ public class aptxalsAudioMonitor extends Handler {
                             this.mFocusedAppUsingFastMixer = z;
                             this.mFocusedAppUsingHighSampleRate = z;
                             boolean useLossless44100 = (aptXAdaptiveSelected || aptXAdaptiveLeSelected2)
+                                    && !useStableProfileRate(aptXAdaptiveSelected, getAudioProfileOverride)
                                     && mApp.IsAptxAdaptiveR2x2Supported()
                                     && mApp.IsSampleRateCapabilityAvailable(44100);
-                            if (useLossless44100) {
-                                this.mBackgroundAppAudioFormat16bit = this.mAudioPlaybackClientList.IsBackgroundAppActiveAudioFormat16bit();
-                            }
+                            this.mBackgroundAppAudioFormat16bit = useLossless44100
+                                    && this.mAudioPlaybackClientList.IsBackgroundAppActiveAudioFormat16bit();
                             setAudioProfileHighQuality(this.mBackgroundAppAudioFormat16bit, this.mBackgroundAppActiveSpatialAudioTrack);
                             if (aptXAdaptiveSelected || aptXAdaptiveLeSelected2) {
                                 setSampleRate(useLossless44100 ? 44100 : 48000);
@@ -775,6 +777,18 @@ public class aptxalsAudioMonitor extends Handler {
 
     private void setAudioProfileGamingMode(boolean usedGameAudioRecording, boolean spatialAudioTrack) {
         mApp.SetAudioProfileGamingMode(false, usedGameAudioRecording, spatialAudioTrack);
+    }
+
+    // Some offload implementations restart the session for every sample rate change.
+    // Keep automatic A2DP profile changes at the game rate on opted-in devices.
+    private boolean useStableProfileRate(boolean adaptiveA2dp, String override) {
+        return adaptiveA2dp && AUTO_ADJUST.equals(mProfilePref)
+                && !HIGH_QUALITY.equals(override)
+                && mContext.getResources().getBoolean(R.bool.config_stable_aptx_profile_rate)
+                && mApp.IsOffloadEnabled()
+                && SystemProperties.getBoolean("ro.bluetooth.a2dp_offload.supported", false)
+                && !SystemProperties.getBoolean("persist.bluetooth.a2dp_offload.disabled", false)
+                && mApp.IsSampleRateCapabilityAvailable(48000);
     }
 
     private void setSampleRate(int sampleRate) {
